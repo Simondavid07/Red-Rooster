@@ -2279,7 +2279,7 @@ export function App() {
           </ul>
         </nav>
         {menuOpen && (
-          <nav className="border-t border-[var(--border)] bg-[var(--surface)] lg:hidden" aria-label="Menu">
+          <nav className="border-t border-[var(--border)] bg-[var(--surface)]" aria-label="Menu">
             <ul className="mx-auto grid max-w-6xl grid-cols-2 gap-1 px-4 py-3">
               {FOOTER_LINKS.map((n) => (
                 <li key={n.label}>
