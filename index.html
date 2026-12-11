@@ -110,6 +110,8 @@
           <div id="rate">Rate: ₹18 per egg</div>
           <div class="total"><span>Total</span><strong id="total">₹540</strong></div>
           <a id="orderLink" class="btn btn-red" href="#" target="_blank" rel="noopener">Order on WhatsApp</a>
+          <a id="upiLink" class="btn btn-light" style="margin-top:10px" href="#">Pay ₹540 by UPI</a>
+          <p style="margin:12px 0 0;color:var(--muted);font-size:14px;text-align:center">After payment, send the screenshot on WhatsApp to confirm your order. Cash on pickup is also available.</p>
         </div>
       </div>
     </section>
@@ -134,7 +136,7 @@
         <details><summary>Where can I buy desi eggs in Kalka?</summary><p>Red Rooster takes WhatsApp orders for pure brown desi eggs, with pickup in Kalka and Pinjore.</p></details>
         <details><summary>What is the price of 30 desi eggs?</summary><p>A tray of 30 eggs costs ₹540, which is ₹18 per egg.</p></details>
         <details><summary>Is home delivery available?</summary><p>Red Rooster is currently pickup-only in Kalka and Pinjore.</p></details>
-        <details><summary>How do I pay?</summary><p>You can pay by UPI or cash when you pick up your eggs.</p></details>
+        <details><summary>How do I pay?</summary><p>Use the Pay by UPI button above — the exact order amount is filled in for Archit Masih — then send the payment screenshot on WhatsApp. Cash on pickup is also available.</p></details>
       </div>
     </section>
   </main>
@@ -152,12 +154,15 @@
     const total = document.getElementById('total');
     const rate = document.getElementById('rate');
     const orderLink = document.getElementById('orderLink');
+    const upiLink = document.getElementById('upiLink');
     function cleanQty(){ let q=parseInt(quantity.value||'1',10); if(!Number.isFinite(q)||q<1)q=1; if(q>1000)q=1000; quantity.value=q; return q; }
     function updateTotal(){
       const q=cleanQty(); const perEgg=q>=30?18:20; const amount=q*perEgg;
       rate.textContent=`Rate: ₹${perEgg} per egg`; total.textContent=`₹${amount}`;
       const message=`Hello Red Rooster, mujhe ${q} pure desi eggs order karne hain. Total ₹${amount} (${q} x ₹${perEgg}). Pickup: Kalka/Pinjore.`;
       orderLink.href=`https://wa.me/918419882757?text=${encodeURIComponent(message)}`;
+      upiLink.href=`upi://pay?pa=8419882757@ybl&pn=${encodeURIComponent('Archit Masih')}&am=${amount}&cu=INR&tn=${encodeURIComponent(`Red Rooster ${q} desi eggs`)}`;
+      upiLink.textContent=`Pay ₹${amount} by UPI`;
     }
     function changeQty(change){ quantity.value=cleanQty()+change; updateTotal(); }
     function setQty(q){ quantity.value=q; updateTotal(); document.getElementById('order').scrollIntoView({behavior:'smooth'}); }
