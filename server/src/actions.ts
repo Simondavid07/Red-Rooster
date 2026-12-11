@@ -16,12 +16,13 @@
 // server/src/index.ts as POST /api/<name> with a JSON body.
 
 import { z } from "zod";
-import { and, asc, desc, eq, gte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import * as schema from "./schema";
 import { qrSvg } from "./qr";
 import { db, saveUpload } from "./db";
 import {
   hashPassword,
+  hmacHex,
   randomHex,
   signSession,
   verifyPassword,
@@ -38,6 +39,33 @@ async function getSettings(d: DB): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for (const r of rows) out[r.key] = r.value;
   return out;
+}
+
+/**
+ * Privacy-safe change signal for the owner's new-order monitor.
+ * The response reveals no order count or customer data: it is an HMAC,
+ * keyed by a random secret generated and kept only in the database,
+ * over the order count and latest order id. The signal changes when a
+ * new backend order is saved.
+ */
+export async function orderSignal(): Promise<string> {
+  let settings = await getSettings(db);
+  if (!settings["order_signal_secret"]) {
+    await db
+      .insert(schema.settings)
+      .values({ key: "order_signal_secret", value: randomHex(32).hex })
+      .onConflictDoNothing();
+    settings = await getSettings(db);
+  }
+  const rows = await db
+    .select({
+      count: sql<number>`count(*)`,
+      latestId: sql<number>`coalesce(max(${schema.orders.id}), 0)`,
+    })
+    .from(schema.orders);
+  const count = Number(rows[0]?.count ?? 0);
+  const latestId = Number(rows[0]?.latestId ?? 0);
+  return hmacHex(settings["order_signal_secret"] ?? "", `${count}:${latestId}`);
 }
 
 function feeForDistance(distanceKm: number, s: Record<string, string>): number {
@@ -592,6 +620,7 @@ export const Actions: Record<string, ActionEntry> = {
         d.select().from(schema.enquiries).orderBy(desc(schema.enquiries.id)).limit(200),
       ]);
       const products = await Promise.all(productRows.map((r) => toProductOut(r)));
+      const { order_signal_secret: _orderSignalSecret, ...safeSettings } = s;
       return {
         products,
         plans: planRows.map((p) => ({
@@ -608,7 +637,7 @@ export const Actions: Record<string, ActionEntry> = {
           distanceKm: zn.distanceKm,
           active: zn.active,
         })),
-        settings: s,
+        settings: safeSettings,
         orders: orderRows.map(toOrderOut),
         enquiries: enquiryRows.map((e) => ({
           id: e.id,

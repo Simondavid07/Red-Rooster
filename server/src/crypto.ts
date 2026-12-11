@@ -55,3 +55,7 @@ export function verifySession(passwordHash: string, token: string): boolean {
 export function randomHex(bytes: number): { hex: string } {
   return { hex: randomBytes(bytes).toString("hex") };
 }
+
+export function hmacHex(secret: string, payload: string): string {
+  return createHmac("sha256", secret).update(payload).digest("hex");
+}

@@ -14,7 +14,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { Actions } from "./actions";
+import { Actions, orderSignal } from "./actions";
 import { DB_LABEL, getUpload, migrate } from "./db";
 
 await migrate();
@@ -61,6 +61,17 @@ const server = Bun.serve({
     // ---- health ---------------------------------------------------------
     if (path === "/api/health" && req.method === "GET") {
       return json({ ok: true });
+    }
+
+    // Privacy-safe signal that changes when a new order is saved.
+    // It contains no order count or customer data.
+    if (path === "/api/order-signal" && req.method === "GET") {
+      return new Response(JSON.stringify({ signal: await orderSignal() }), {
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
+      });
     }
 
     // ---- API ------------------------------------------------------------
