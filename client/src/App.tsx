@@ -1032,6 +1032,22 @@ function CartPage({
   });
 
   if (placed) {
+    const whatsappDigits = (data.settings.storeWhatsapp || "8419882757").replace(/\D/g, "");
+    const whatsappNumber = whatsappDigits.length === 10 ? `91${whatsappDigits}` : whatsappDigits;
+    const whatsappMessage = [
+      "New Red Rooster order",
+      `Order code: ${placed.code}`,
+      `Name: ${placed.customerName}`,
+      `Phone: ${placed.phone}`,
+      ...placed.items.map((item) => `${item.name} (${item.packLabel}) x ${item.qty}`),
+      `Total: ${inr(placed.totalPaise)}`,
+      `Payment: ${placed.paymentMethod === "upi" ? "UPI" : "Cash"}`,
+      `Area: ${placed.zoneName}`,
+      `Slot: ${placed.slot}`,
+      `Address: ${placed.address}`,
+      ...(placed.note ? [`Note: ${placed.note}`] : []),
+    ].join("\n");
+    const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`;
     return (
       <div className="mx-auto max-w-xl space-y-5">
         <div className="rounded-3xl border border-[#cfe3cf] bg-[#f0f7f0] px-6 py-8 text-center">
@@ -1046,6 +1062,21 @@ function CartPage({
             Delivery: {placed.slot} · Total: <strong className="text-[var(--text)]">{inr(placed.totalPaise)}</strong>
           </p>
         </div>
+
+        <section className="rounded-3xl border border-[#bfe3c8] bg-[#eef9f0] p-5 text-center">
+          <h2 className="font-display text-xl font-bold">Order alert WhatsApp par bhejo</h2>
+          <p className="mt-1 text-sm text-[var(--dim)]">
+            Button dabakar WhatsApp me Send dabao, taaki store ko turant pata chal jaye.
+          </p>
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-4 flex min-h-12 items-center justify-center rounded-xl bg-[#16813a] px-5 text-base font-bold text-white"
+          >
+            WhatsApp par order bhejo
+          </a>
+        </section>
 
         {placed.paymentMethod === "upi" && (
           <section className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5">
@@ -1422,6 +1453,8 @@ function AdminPage({ go }: { go: (r: Route) => void }) {
     queryFn: () => api.adminData({ token }),
     enabled: authed && token !== "",
     retry: false,
+    refetchInterval: 15000,
+    refetchIntervalInBackground: true,
   });
 
   if (status.isPending) return <p className="py-10 text-center text-sm text-[var(--dim)]">Checking admin access…</p>;
@@ -1534,7 +1567,7 @@ function AdminOrders({ token, admin, refresh }: { token: string; admin: AdminDat
     onError: (e) => setError(e instanceof Error ? e.message : "Update failed."),
   });
   return (
-    <AdminSection title={`Orders (${admin.orders.length})`} sub="Newest first. Update delivery and payment status as you work.">
+    <AdminSection title={`Orders (${admin.orders.length})`} sub="Newest first. This panel auto-refreshes every 15 seconds while it is open.">
       {error && <p className="mb-3 rounded-lg bg-[#fbe9ea] px-3 py-2 text-sm font-medium text-[var(--accent-dark)]">{error}</p>}
       {admin.orders.length === 0 ? (
         <p className="text-sm text-[var(--dim)]">No orders yet. When a customer orders, it will appear here.</p>
