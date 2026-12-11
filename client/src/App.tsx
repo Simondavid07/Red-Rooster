@@ -2152,7 +2152,9 @@ const FOOTER_LINKS: { route: Route; label: string }[] = [
 ];
 
 export function App() {
-  const [route, setRoute] = useState<Route>({ name: "home" });
+  const [route, setRoute] = useState<Route>(() =>
+    window.location.hash === "#admin" ? { name: "admin" } : { name: "home" },
+  );
   const [cart, setCart] = useState<CartMap>(loadCart);
   const [menuOpen, setMenuOpen] = useState(false);
   const [toast, setToast] = useState("");
@@ -2174,6 +2176,14 @@ export function App() {
     window.scrollTo({ top: 0 });
     setMenuOpen(false);
   }, [route]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      if (window.location.hash === "#admin") setRoute({ name: "admin" });
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
