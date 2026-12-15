@@ -169,6 +169,7 @@ export const api = {
     items: { productId: number; qty: number }[];
     paymentMethod: "upi" | "cod";
     note: string;
+    idempotencyKey?: string;
   }): Promise<{ order: OrderOut }> => call("placeOrder", args),
   getUpiPayment: (args: { code: string; phone: string }): Promise<{
     upiId: string;

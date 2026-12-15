@@ -84,6 +84,67 @@ const BLOBS_TABLE_SQL =
   "mime_type TEXT NOT NULL, " +
   "created_at INTEGER NOT NULL)";
 
+const IDEMPOTENCY_TABLE_SQL =
+  "CREATE TABLE IF NOT EXISTS order_idempotency (" +
+  "key TEXT PRIMARY KEY, " +
+  "order_id INTEGER, " +
+  "created_at INTEGER NOT NULL)";
+
+/**
+ * One-time backend checkout setup (flagged in settings, so it never
+ * overwrites later Admin edits):
+ * - If the catalog is still empty, add the owner's three established
+ *   packs (6/₹120, 12/₹240, 30/₹540). The schema has a stock *status*,
+ *   not a quantity, so no stock quantity is invented.
+ * - If no UPI payee is configured in the DB, store the payee that was
+ *   already published on the public site, so UPI intents are generated
+ *   only by the backend from now on. A UPI VPA is a public payee
+ *   identifier, not a credential; the owner can change it in Admin.
+ *   The Admin setting is the only source after seeding.
+ */
+async function backendUpiSetup(): Promise<void> {
+  const flag = await client.execute({
+    sql: "SELECT value FROM settings WHERE key = ?",
+    args: ["backend_upi_setup_v1"],
+  });
+  if (flag.rows.length > 0) return;
+  const now = Date.now();
+  const count = await client.execute("SELECT count(*) AS c FROM products");
+  if (Number(count.rows[0]?.c ?? 0) === 0) {
+    const packs: [string, number, number, number][] = [
+      ["Pack of 6", 6, 12000, 0],
+      ["Pack of 12", 12, 24000, 1],
+      ["Tray of 30", 30, 54000, 2],
+    ];
+    for (const [packLabel, eggs, paise, sort] of packs) {
+      await client.execute({
+        sql: "INSERT INTO products (name, category, pack_label, eggs_count, price_paise, description, stock_status, featured, sort_order, active, created_at) VALUES (?, ?, ?, ?, ?, ?, 'in_stock', ?, ?, 1, ?)",
+        args: ["Desi Eggs", "Desi Eggs", packLabel, eggs, paise, "Pure brown desi eggs. Pickup in Kalka or Pinjore.", eggs === 30 ? 1 : 0, sort, now],
+      });
+    }
+  }
+  const upiRow = await client.execute({
+    sql: "SELECT value FROM settings WHERE key = ?",
+    args: ["upi_id"],
+  });
+  const configured = String(upiRow.rows[0]?.value ?? "").trim();
+  if (!configured) {
+    const payee = "8419882757@ybl";
+    await client.execute({
+      sql: "INSERT INTO settings (key, value) VALUES ('upi_id', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      args: [payee],
+    });
+    await client.execute({
+      sql: "INSERT INTO settings (key, value) VALUES ('upi_name', 'Archit Masih') ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      args: [],
+    });
+  }
+  await client.execute({
+    sql: "INSERT INTO settings (key, value) VALUES ('backend_upi_setup_v1', 'done') ON CONFLICT(key) DO NOTHING",
+    args: [],
+  });
+}
+
 export async function migrate(): Promise<void> {
   const check = await client.execute(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'products'",
@@ -92,6 +153,8 @@ export async function migrate(): Promise<void> {
     // Databases created before the blobs table existed still need it
     // (it holds product images in Turso mode).
     await client.execute(BLOBS_TABLE_SQL);
+    await client.execute(IDEMPOTENCY_TABLE_SQL);
+    await backendUpiSetup();
     return;
   }
   const migrationPath = resolve(
@@ -104,6 +167,8 @@ export async function migrate(): Promise<void> {
     if (stmt) await client.execute(stmt);
   }
   await client.execute(BLOBS_TABLE_SQL);
+  await client.execute(IDEMPOTENCY_TABLE_SQL);
+  await backendUpiSetup();
 }
 
 const MIME_BY_EXT: Record<string, string> = {

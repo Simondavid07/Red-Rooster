@@ -134,3 +134,14 @@ export const blobs = sqliteTable("blobs", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+// One row per client-generated checkout attempt. The unique key is claimed
+// before an order is inserted, so a retry/double-click returns the same
+// saved order instead of creating (and charging for) a second one.
+export const orderIdempotency = sqliteTable("order_idempotency", {
+  key: text("key").primaryKey(),
+  orderId: integer("order_id"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});

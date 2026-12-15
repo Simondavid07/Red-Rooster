@@ -31,7 +31,17 @@
     "openingHours": "Mo-Su 08:00-20:00",
     "makesOffer": {
       "@type": "Offer",
-      "itemOffered": {"@type": "Product", "name": "Pure brown desi eggs"},
+      "itemOffered": {
+        "@type": "Product",
+        "name": "Pure brown desi eggs",
+        "description": "Pure brown desi eggs for pickup in Kalka and Pinjore.",
+        "image": "https://simondavid07.github.io/Red-Rooster/client/src/assets/eggs-carton.jpg",
+        "offers": [
+          {"@type": "Offer", "name": "6 desi eggs", "priceCurrency": "INR", "price": "120", "url": "https://simondavid07.github.io/Red-Rooster/#order"},
+          {"@type": "Offer", "name": "12 desi eggs", "priceCurrency": "INR", "price": "240", "url": "https://simondavid07.github.io/Red-Rooster/#order"},
+          {"@type": "Offer", "name": "30 egg tray", "priceCurrency": "INR", "price": "540", "url": "https://simondavid07.github.io/Red-Rooster/#order"}
+        ]
+      },
       "priceCurrency": "INR",
       "price": "18",
       "description": "₹18 per egg for 30 or more eggs; ₹20 per egg below 30."
@@ -109,9 +119,19 @@
           </div>
           <div id="rate">Rate: ₹18 per egg</div>
           <div class="total"><span>Total</span><strong id="total">₹540</strong></div>
+          <label for="custName">Your name</label>
+          <input id="custName" type="text" autocomplete="name" maxlength="80" placeholder="Full name" style="width:100%;margin:8px 0 14px;padding:12px;border:1px solid #e5d3ba;border-radius:14px;font-size:16px">
+          <label for="custPhone">Mobile number</label>
+          <input id="custPhone" type="tel" autocomplete="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile" style="width:100%;margin:8px 0 14px;padding:12px;border:1px solid #e5d3ba;border-radius:14px;font-size:16px">
+          <label for="pickup">Pickup place</label>
+          <select id="pickup" style="width:100%;margin:8px 0 18px;padding:12px;border:1px solid #e5d3ba;border-radius:14px;font-size:16px;background:white">
+            <option>Kalka</option>
+            <option>Pinjore</option>
+          </select>
           <a id="orderLink" class="btn btn-red" href="#" target="_blank" rel="noopener">Order on WhatsApp</a>
-          <a id="upiLink" class="btn btn-light" style="margin-top:10px" href="#">Pay ₹540 by UPI</a>
-          <p style="margin:12px 0 0;color:var(--muted);font-size:14px;text-align:center">After payment, send the screenshot on WhatsApp to confirm your order. Cash on pickup is also available.</p>
+          <button id="upiButton" type="button" class="btn btn-light" style="margin-top:10px" onclick="payByUpi()">Pay ₹540 by UPI</button>
+          <p id="upiStatus" role="status" style="margin:12px 0 0;color:var(--muted);font-size:14px;text-align:center"></p>
+          <p style="margin:8px 0 0;color:var(--muted);font-size:14px;text-align:center">Your order is saved first, then UPI opens for the exact saved amount. After payment, send the screenshot on WhatsApp — payment is confirmed manually. Cash on pickup is also available.</p>
         </div>
       </div>
     </section>
@@ -154,15 +174,58 @@
     const total = document.getElementById('total');
     const rate = document.getElementById('rate');
     const orderLink = document.getElementById('orderLink');
-    const upiLink = document.getElementById('upiLink');
+    const upiButton = document.getElementById('upiButton');
+    const upiStatus = document.getElementById('upiStatus');
+    // All UPI goes through the backend: it prices the order on the server,
+    // saves it as pending, and only then returns that order's UPI intent.
+    // This page never builds a UPI link or sends an amount/payee.
+    const BACKEND = 'https://red-rooster-j2fdjj8h-simondavid07.cloady.io';
+    let attempt = { fingerprint: '', key: '' };
     function cleanQty(){ let q=parseInt(quantity.value||'1',10); if(!Number.isFinite(q)||q<1)q=1; if(q>1000)q=1000; quantity.value=q; return q; }
     function updateTotal(){
       const q=cleanQty(); const perEgg=q>=30?18:20; const amount=q*perEgg;
       rate.textContent=`Rate: ₹${perEgg} per egg`; total.textContent=`₹${amount}`;
       const message=`Hello Red Rooster, mujhe ${q} pure desi eggs order karne hain. Total ₹${amount} (${q} x ₹${perEgg}). Pickup: Kalka/Pinjore.`;
       orderLink.href=`https://wa.me/918419882757?text=${encodeURIComponent(message)}`;
-      upiLink.href=`upi://pay?pa=8419882757@ybl&pn=${encodeURIComponent('Archit Masih')}&am=${amount}&cu=INR&tn=${encodeURIComponent(`Red Rooster ${q} desi eggs`)}`;
-      upiLink.textContent=`Pay ₹${amount} by UPI`;
+      upiButton.textContent=`Pay ₹${amount} by UPI`;
+    }
+    async function payByUpi(){
+      const name=document.getElementById('custName').value.trim();
+      const phone=document.getElementById('custPhone').value.trim();
+      const pickup=document.getElementById('pickup').value;
+      const eggs=cleanQty();
+      if(name.length<2){ upiStatus.textContent='Please enter your name first.'; return; }
+      if(!/^[6-9]\d{9}$/.test(phone)){ upiStatus.textContent='Please enter a valid 10-digit mobile number.'; return; }
+      const fingerprint=JSON.stringify({name,phone,pickup,eggs});
+      if(attempt.fingerprint!==fingerprint){
+        attempt={fingerprint,key:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2))};
+      }
+      upiButton.disabled=true;
+      upiStatus.textContent='Saving your order securely…';
+      try{
+        const res=await fetch(BACKEND+'/api/createUpiPickupOrder',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({customerName:name,phone,pickup,eggs,idempotencyKey:attempt.key})
+        });
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok) throw new Error(data.error||'Order could not be saved. Please try again.');
+        if(!data.payment||!data.payment.upiUrl) throw new Error('UPI is not available right now. Please order on WhatsApp.');
+        const code=data.order.code;
+        const savedAmount=data.payment.amountPaise/100;
+        const message=`Hello Red Rooster, mera order ${code} hai. ${eggs} pure desi eggs, ₹${savedAmount}, pickup ${pickup}. UPI screenshot bhej raha/rahi hoon.`;
+        orderLink.href=`https://wa.me/918419882757?text=${encodeURIComponent(message)}`;
+        upiStatus.innerHTML='';
+        const link=document.createElement('a');
+        link.href=data.payment.upiUrl;
+        link.textContent=`Order ${code} saved — tap here if your UPI app did not open (₹${savedAmount})`;
+        link.style.fontWeight='800';
+        upiStatus.appendChild(link);
+        window.location.href=data.payment.upiUrl;
+      }catch(err){
+        upiStatus.textContent=err.message||'Something went wrong. Please try again or order on WhatsApp.';
+      }finally{
+        upiButton.disabled=false;
+      }
     }
     function changeQty(change){ quantity.value=cleanQty()+change; updateTotal(); }
     function setQty(q){ quantity.value=q; updateTotal(); document.getElementById('order').scrollIntoView({behavior:'smooth'}); }

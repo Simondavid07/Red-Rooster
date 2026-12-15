@@ -997,6 +997,9 @@ function CartPage({
   const [payment, setPayment] = useState<"upi" | "cod">("upi");
   const [error, setError] = useState("");
   const [placed, setPlaced] = useState<Order | null>(null);
+  // One key per checkout: a double-click or retry returns the same saved
+  // order from the backend instead of creating a duplicate.
+  const idempotencyKey = useRef(crypto.randomUUID());
 
   const placeMutation = useMutation({
     mutationFn: () =>
@@ -1009,6 +1012,7 @@ function CartPage({
         items: items.map((p) => ({ productId: p.id, qty: cart[p.id] ?? 0 })),
         paymentMethod: payment,
         note,
+        idempotencyKey: idempotencyKey.current,
       }),
     onSuccess: (res) => {
       setPlaced(res.order);

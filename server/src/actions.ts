@@ -16,7 +16,7 @@
 // server/src/index.ts as POST /api/<name> with a JSON body.
 
 import { z } from "zod";
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import * as schema from "./schema";
 import { qrSvg } from "./qr";
 import { db, saveUpload } from "./db";
@@ -90,8 +90,11 @@ async function requireAdmin(token: string | undefined): Promise<boolean> {
 }
 
 async function newOrderCode(): Promise<string> {
+  // 8 hex chars (32 bits): code+phone is the credential for tracking and
+  // payment lookup, so new codes are longer. Existing shorter codes keep
+  // working — lookups are exact-match on the full code.
   const { hex } = randomHex(4);
-  return `RR-${hex.slice(0, 5).toUpperCase()}`;
+  return `RR-${hex.toUpperCase()}`;
 }
 
 const productOut = z.object({
@@ -219,6 +222,82 @@ const phoneSchema = z
   .trim()
   .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number");
 
+// ------------------------------------------------------- secure checkout
+// UPI is backend-first: an order is validated, priced on the server and
+// SAVED (payment status "pending") before any UPI intent exists. The
+// intent is then built here from the saved order's total and the store's
+// configured payee. Client-sent amount/price/payee fields are not part of
+// any request schema, so zod strips them — they can never be trusted.
+// Direct UPI has no gateway/webhook, so nothing here ever marks an order
+// paid: the owner confirms manually (screenshot / Admin).
+
+const idempotencyKeySchema = z.string().trim().min(16).max(80).regex(/^[A-Za-z0-9-]+$/);
+
+/** Claim a checkout key. Returns the already-saved order on a retry. */
+async function claimIdempotency(key: string, phone: string): Promise<OrderRow | null> {
+  const inserted = await db
+    .insert(schema.orderIdempotency)
+    .values({ key })
+    .onConflictDoNothing()
+    .returning();
+  if (inserted[0]) return null; // we own this attempt
+  const rows = await db
+    .select()
+    .from(schema.orderIdempotency)
+    .where(eq(schema.orderIdempotency.key, key))
+    .limit(1);
+  const orderId = rows[0]?.orderId;
+  if (!orderId) {
+    // A claim with no order after 10 minutes is a crashed attempt: reclaim
+    // it so the customer is not locked out of this key forever.
+    const staleBefore = new Date(Date.now() - 10 * 60 * 1000);
+    const removed = await db
+      .delete(schema.orderIdempotency)
+      .where(and(
+        eq(schema.orderIdempotency.key, key),
+        isNull(schema.orderIdempotency.orderId),
+        lt(schema.orderIdempotency.createdAt, staleBefore),
+      ))
+      .returning();
+    if (removed[0]) return claimIdempotency(key, phone);
+    throw new Error("This order is already being placed. Please wait a few seconds and try again.");
+  }
+  const orders = await db.select().from(schema.orders).where(eq(schema.orders.id, orderId)).limit(1);
+  const order = orders[0];
+  if (!order || order.phone !== phone) throw new Error("This checkout attempt does not match. Please reload and try again.");
+  return order;
+}
+
+async function finishIdempotency(key: string, orderId: number): Promise<void> {
+  await db
+    .update(schema.orderIdempotency)
+    .set({ orderId })
+    .where(eq(schema.orderIdempotency.key, key));
+}
+
+async function releaseIdempotency(key: string): Promise<void> {
+  await db.delete(schema.orderIdempotency).where(eq(schema.orderIdempotency.key, key));
+}
+
+/** Build the UPI intent for a SAVED, still-pending UPI order only. */
+async function upiPaymentFor(order: OrderRow) {
+  if (order.paymentMethod !== "upi") throw new Error("This order is not a UPI order.");
+  if (order.status === "cancelled") throw new Error("This order was cancelled.");
+  if (order.paymentStatus === "paid") throw new Error("This order is already marked paid.");
+  const s = await getSettings(db);
+  const upiId = (s["upi_id"] ?? "").trim(); // Admin setting is the only source
+  const upiName = (s["upi_name"] ?? "Red Rooster").trim() || "Red Rooster";
+  if (!upiId) return { upiId: "", upiName, amountPaise: order.totalPaise, upiUrl: "", qrSvg: null as string | null };
+  const amount = (order.totalPaise / 100).toFixed(2);
+  const upiUrl =
+    `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}` +
+    `&am=${amount}&cu=INR&tr=${encodeURIComponent(order.code)}` +
+    `&tn=${encodeURIComponent(`Red Rooster order ${order.code}`)}`;
+  let svg: string | null = null;
+  try { svg = qrSvg(upiUrl); } catch { svg = null; }
+  return { upiId, upiName, amountPaise: order.totalPaise, upiUrl, qrSvg: svg };
+}
+
 // ---------------------------------------------------------------- actions
 // One entry per action. `request` is the zod schema the server validates
 // the JSON body against in index.ts before calling `handler`, so the
@@ -276,7 +355,9 @@ export const Actions: Record<string, ActionEntry> = {
           freeRadiusKm: Number(s["free_radius_km"] ?? "3") || 0,
           perKmPaise: Number(s["per_km_paise"] ?? "1000") || 0,
           minOrderPaise: Number(s["min_order_paise"] ?? "0") || 0,
-          upiId: s["upi_id"] ?? "",
+          // Payee is never broadcast to browsers; it is used only by the
+          // backend when it builds a saved order's UPI intent.
+          upiId: "",
           upiName: s["upi_name"] ?? "Red Rooster",
           storePhone: s["store_phone"] ?? "",
           storeWhatsapp: s["store_whatsapp"] ?? "",
@@ -304,10 +385,17 @@ export const Actions: Record<string, ActionEntry> = {
         .max(50),
       paymentMethod: z.enum(["upi", "cod"]),
       note: z.string().trim().max(300).default(""),
+      idempotencyKey: idempotencyKeySchema.optional(),
     }),
     response: z.object({ order: orderOut }),
     async handler(args) {
       const d = db;
+      if (args.idempotencyKey) {
+        const existing = await claimIdempotency(args.idempotencyKey, args.phone);
+        if (existing) return { order: toOrderOut(existing) };
+      }
+      let savedOrderId: number | null = null;
+      try {
       const zoneRows = await d
         .select()
         .from(schema.zones)
@@ -376,7 +464,91 @@ export const Actions: Record<string, ActionEntry> = {
         .returning();
       const row = inserted[0];
       if (!row) throw new Error("Order could not be placed. Please try again.");
+      savedOrderId = row.id;
+      if (args.idempotencyKey) await finishIdempotency(args.idempotencyKey, row.id);
       return { order: toOrderOut(row) };
+      } catch (err) {
+        // Never release a key once its order exists — a retry must return
+        // that same order, not create a duplicate.
+        if (args.idempotencyKey && !savedOrderId) await releaseIdempotency(args.idempotencyKey).catch(() => {});
+        throw err;
+      }
+    },
+  },
+
+  createUpiPickupOrder: {
+    description: "Backend-first UPI checkout for the public site: validates eggs/pickup/customer, prices on the server (₹20/egg below 30, ₹18/egg at 30+), saves a pending order first, then returns that saved order's UPI intent. Client amount/price/payee are never accepted.",
+    request: z.object({
+      customerName: z.string().trim().min(2).max(80),
+      phone: phoneSchema,
+      pickup: z.enum(["Kalka", "Pinjore"]),
+      eggs: z.number().int().min(1).max(1000),
+      idempotencyKey: idempotencyKeySchema,
+      note: z.string().trim().max(300).default(""),
+    }),
+    response: z.object({
+      order: orderOut,
+      payment: z.object({
+        upiName: z.string(),
+        amountPaise: z.number(),
+        upiUrl: z.string(),
+        qrSvg: z.string().nullable(),
+      }),
+    }),
+    async handler(args) {
+      const existing = await claimIdempotency(args.idempotencyKey, args.phone);
+      if (existing) {
+        const { upiId: _payee, ...payment } = await upiPaymentFor(existing);
+        return { order: toOrderOut(existing), payment };
+      }
+      let savedOrderId: number | null = null;
+      try {
+        const zoneRows = await db
+          .select()
+          .from(schema.zones)
+          .where(and(eq(schema.zones.name, args.pickup), eq(schema.zones.active, true)))
+          .limit(1);
+        const zone = zoneRows[0];
+        if (!zone) throw new Error("Pickup area not available. Please pick another area.");
+        // Established owner rates, applied only here on the server.
+        const perEggPaise = args.eggs >= 30 ? 1800 : 2000;
+        const total = args.eggs * perEggPaise; // pickup: no delivery fee
+        let code = await newOrderCode();
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const clash = await db.select({ id: schema.orders.id }).from(schema.orders)
+            .where(eq(schema.orders.code, code)).limit(1);
+          if (!clash[0]) break;
+          code = await newOrderCode();
+        }
+        const inserted = await db.insert(schema.orders).values({
+          code,
+          customerName: args.customerName,
+          phone: args.phone,
+          address: `Pickup - ${args.pickup}`,
+          zoneId: zone.id,
+          zoneName: zone.name,
+          slot: "Pickup",
+          itemsJson: JSON.stringify([{
+            productId: 0, name: "Desi Eggs", packLabel: `${args.eggs} eggs`,
+            qty: 1, unitPricePaise: total,
+          }]),
+          subtotalPaise: total,
+          deliveryFeePaise: 0,
+          totalPaise: total,
+          paymentMethod: "upi",
+          paymentStatus: "pending",
+          note: args.note,
+        }).returning();
+        const row = inserted[0];
+        if (!row) throw new Error("Order could not be placed. Please try again.");
+        savedOrderId = row.id;
+        await finishIdempotency(args.idempotencyKey, row.id);
+        const { upiId: _payee, ...payment } = await upiPaymentFor(row);
+        return { order: toOrderOut(row), payment };
+      } catch (err) {
+        if (!savedOrderId) await releaseIdempotency(args.idempotencyKey).catch(() => {});
+        throw err;
+      }
     },
   },
 
@@ -399,23 +571,7 @@ export const Actions: Record<string, ActionEntry> = {
         .limit(1);
       const order = rows[0];
       if (!order) throw new Error("Order not found. Check the code and phone number.");
-      const s = await getSettings(d);
-      const upiId = (s["upi_id"] ?? "").trim();
-      const upiName = (s["upi_name"] ?? "Red Rooster").trim() || "Red Rooster";
-      if (!upiId) {
-        return { upiId: "", upiName, amountPaise: order.totalPaise, upiUrl: "", qrSvg: null };
-      }
-      const amount = (order.totalPaise / 100).toFixed(2);
-      const upiUrl =
-        `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}` +
-        `&am=${amount}&cu=INR&tn=${encodeURIComponent(`Red Rooster order ${order.code}`)}`;
-      let svg: string | null = null;
-      try {
-        svg = qrSvg(upiUrl);
-      } catch {
-        svg = null;
-      }
-      return { upiId, upiName, amountPaise: order.totalPaise, upiUrl, qrSvg: svg };
+      return upiPaymentFor(order);
     },
   },
 
@@ -424,7 +580,7 @@ export const Actions: Record<string, ActionEntry> = {
     request: z.object({
       code: z.string().trim().min(4).max(20),
       phone: phoneSchema,
-      upiRef: z.string().trim().min(6).max(40),
+      upiRef: z.string().trim().regex(/^[A-Za-z0-9-]{6,40}$/, "Enter a valid UPI transaction reference"),
     }),
     response: okResponse,
     async handler(args): Promise<z.infer<typeof okResponse>> {
@@ -436,10 +592,19 @@ export const Actions: Record<string, ActionEntry> = {
         .limit(1);
       const order = rows[0];
       if (!order) throw new Error("Order not found. Check the code and phone number.");
+      // Only a still-pending UPI order may receive a reference, and an
+      // existing reference is never overwritten (same value = harmless retry).
+      if (order.paymentMethod !== "upi" || order.paymentStatus !== "pending" || order.status === "cancelled") {
+        throw new Error("This order cannot accept a UPI reference now.");
+      }
+      if (order.upiRef) {
+        if (order.upiRef === args.upiRef) return { ok: true as const };
+        throw new Error("A UPI reference is already saved for this order. Please contact the store if it is wrong.");
+      }
       await d
         .update(schema.orders)
         .set({ upiRef: args.upiRef })
-        .where(eq(schema.orders.id, order.id));
+        .where(and(eq(schema.orders.id, order.id), isNull(schema.orders.upiRef)));
       return { ok: true as const };
     },
   },
