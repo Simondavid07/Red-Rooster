@@ -62,6 +62,13 @@ const ALLOWED_ORIGINS = new Set(["https://simondavid07.github.io"]);
 function corsHeaders(req: Request, url: URL): Record<string, string> | null {
   const origin = req.headers.get("origin");
   if (!origin || origin === url.origin) return {};
+  // Behind the host proxy the request URL can be internal http while the
+  // browser Origin is the public https host. Same host = same-origin.
+  try {
+    const originHost = new URL(origin).host;
+    const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+    if (host && originHost === host) return {};
+  } catch { /* malformed Origin falls through to the allowlist */ }
   if (!ALLOWED_ORIGINS.has(origin)) return null; // foreign browser origin
   return {
     "Access-Control-Allow-Origin": origin,
