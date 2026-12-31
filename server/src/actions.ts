@@ -477,12 +477,13 @@ export const Actions: Record<string, ActionEntry> = {
   },
 
   createUpiPickupOrder: {
-    description: "Backend-first UPI checkout for the public site: validates eggs/pickup/customer, prices on the server (₹20/egg below 30, ₹18/egg at 30+), saves a pending order first, then returns that saved order's UPI intent. Client amount/price/payee are never accepted.",
+    description: "Backend-first direct pickup checkout for the public site: validates eggs/pickup/customer, prices on the server (₹20/egg below 30, ₹18/egg at 30+), saves the order first, then returns that saved order's UPI intent for UPI orders (payment is null for cash on pickup). Client amount/price/payee are never accepted.",
     request: z.object({
       customerName: z.string().trim().min(2).max(80),
       phone: phoneSchema,
       pickup: z.enum(["Kalka", "Pinjore"]),
       eggs: z.number().int().min(1).max(1000),
+      paymentMethod: z.enum(["upi", "cod"]).default("upi"),
       idempotencyKey: idempotencyKeySchema,
       note: z.string().trim().max(300).default(""),
     }),
@@ -493,11 +494,12 @@ export const Actions: Record<string, ActionEntry> = {
         amountPaise: z.number(),
         upiUrl: z.string(),
         qrSvg: z.string().nullable(),
-      }),
+      }).nullable(),
     }),
     async handler(args) {
       const existing = await claimIdempotency(args.idempotencyKey, args.phone);
       if (existing) {
+        if (existing.paymentMethod === "cod") return { order: toOrderOut(existing), payment: null };
         const { upiId: _payee, ...payment } = await upiPaymentFor(existing);
         return { order: toOrderOut(existing), payment };
       }
@@ -535,14 +537,15 @@ export const Actions: Record<string, ActionEntry> = {
           subtotalPaise: total,
           deliveryFeePaise: 0,
           totalPaise: total,
-          paymentMethod: "upi",
-          paymentStatus: "pending",
+          paymentMethod: args.paymentMethod,
+          paymentStatus: args.paymentMethod === "cod" ? "cod_pending" : "pending",
           note: args.note,
         }).returning();
         const row = inserted[0];
         if (!row) throw new Error("Order could not be placed. Please try again.");
         savedOrderId = row.id;
         await finishIdempotency(args.idempotencyKey, row.id);
+        if (args.paymentMethod === "cod") return { order: toOrderOut(row), payment: null };
         const { upiId: _payee, ...payment } = await upiPaymentFor(row);
         return { order: toOrderOut(row), payment };
       } catch (err) {

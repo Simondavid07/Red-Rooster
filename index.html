@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Red Rooster Desi Eggs Kalka & Pinjore | Pure Brown Desi Eggs</title>
-  <meta name="description" content="Buy pure brown desi eggs in Kalka and Pinjore from Red Rooster. ₹20 per egg below 30, ₹18 per egg for 30 or more. WhatsApp order, pickup in Kalka/Pinjore, UPI or cash on pickup.">
+  <meta name="description" content="Buy pure brown desi eggs in Kalka and Pinjore from Red Rooster. ₹20 per egg below 30, ₹18 per egg for 30 or more. Order online for pickup in Kalka/Pinjore, pay by UPI or cash on pickup.">
   <meta name="robots" content="index,follow,max-image-preview:large">
   <link rel="canonical" href="https://simondavid07.github.io/Red-Rooster/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Red Rooster — Pure Desi Eggs in Kalka & Pinjore">
-  <meta property="og:description" content="Pure brown desi eggs for fitness, sports and everyday protein. Order on WhatsApp and pick up in Kalka or Pinjore.">
+  <meta property="og:description" content="Pure brown desi eggs for fitness, sports and everyday protein. Order online and pick up in Kalka or Pinjore.">
   <meta property="og:url" content="https://simondavid07.github.io/Red-Rooster/">
   <meta property="og:image" content="https://simondavid07.github.io/Red-Rooster/client/src/assets/eggs-carton.jpg">
   <meta name="theme-color" content="#a31621">
@@ -68,7 +68,7 @@
     <div class="wrap nav">
       <a class="brand" href="#"><img src="client/src/assets/logo.webp" alt="Red Rooster logo">Red <span>Rooster</span></a>
       <nav aria-label="Main navigation"><a href="#prices">Prices</a><a href="#order">Order</a><a href="#about">About</a><a href="#faq">FAQ</a></nav>
-      <a class="btn btn-red" href="https://wa.me/918419882757?text=Hello%20Red%20Rooster%2C%20mujhe%20desi%20eggs%20order%20karne%20hain." target="_blank" rel="noopener">WhatsApp Order</a>
+      <a class="btn btn-red" href="#order">Place Order</a>
     </div>
   </header>
 
@@ -77,7 +77,7 @@
       <div>
         <div class="eyebrow">Kalka • Pinjore • Pure Desi Eggs</div>
         <h1>Real desi eggs. <em>Real protein.</em></h1>
-        <p class="lead">Red Rooster brings pure brown desi eggs to Kalka and Pinjore for bodybuilding, sports and everyday family nutrition. Order on WhatsApp, then pick up and pay by UPI or cash.</p>
+        <p class="lead">Red Rooster brings pure brown desi eggs to Kalka and Pinjore for bodybuilding, sports and everyday family nutrition. Place your order online, then pick up and pay by UPI or cash.</p>
         <div class="actions">
           <a class="btn btn-red" href="#order">Order Eggs</a>
           <a class="btn btn-light" href="#prices">See Prices</a>
@@ -106,9 +106,9 @@
       <div class="order">
         <div>
           <div class="eyebrow" style="color:var(--gold)">Order in one minute</div>
-          <h2>Choose quantity. Send it on WhatsApp.</h2>
+          <h2>Choose quantity and place your order.</h2>
           <p>Pickup is available in Kalka and Pinjore. Payment can be made by UPI or cash on pickup. Seller: Archit Masih.</p>
-          <p><strong style="color:white">WhatsApp:</strong> +91 84198 82757</p>
+          <p>Your order is saved instantly. For help or to send a payment screenshot, WhatsApp support: <a href="https://wa.me/918419882757?text=Hello%20Red%20Rooster%2C%20I%20need%20help%20with%20my%20order." target="_blank" rel="noopener" style="color:white;font-weight:800">+91 84198 82757</a></p>
         </div>
         <div class="calculator">
           <label for="quantity">How many desi eggs?</label>
@@ -128,10 +128,10 @@
             <option>Kalka</option>
             <option>Pinjore</option>
           </select>
-          <a id="orderLink" class="btn btn-red" href="#" target="_blank" rel="noopener">Order on WhatsApp</a>
-          <button id="upiButton" type="button" class="btn btn-light" style="margin-top:10px" onclick="payByUpi()">Pay ₹540 by UPI</button>
+          <button id="upiButton" type="button" class="btn btn-red" onclick="placeOrder('upi')">Place Order — Pay ₹540 by UPI</button>
+          <button id="cashButton" type="button" class="btn btn-light" style="margin-top:10px" onclick="placeOrder('cod')">Place Order — Cash on Pickup</button>
           <p id="upiStatus" role="status" style="margin:12px 0 0;color:var(--muted);font-size:14px;text-align:center"></p>
-          <p style="margin:8px 0 0;color:var(--muted);font-size:14px;text-align:center">Your order is saved first, then UPI opens for the exact saved amount. After payment, send the screenshot on WhatsApp — payment is confirmed manually. Cash on pickup is also available.</p>
+          <p style="margin:8px 0 0;color:var(--muted);font-size:14px;text-align:center">Your order is saved first. For UPI, the exact saved amount opens in your UPI app; after payment, send the screenshot on WhatsApp support — payment is confirmed manually. For cash, pay when you pick up.</p>
         </div>
       </div>
     </section>
@@ -144,7 +144,7 @@
         <p style="color:var(--muted)">No confusing catalog and no hidden pricing. Red Rooster focuses on one thing: pure brown desi eggs for customers in Kalka and Pinjore.</p>
         <div class="points">
           <div class="point"><b>01</b><span><strong>Clear rates</strong><br>₹20 below 30 eggs, ₹18 at 30 or more.</span></div>
-          <div class="point"><b>02</b><span><strong>Direct WhatsApp order</strong><br>Talk directly with the seller, Archit Masih.</span></div>
+          <div class="point"><b>02</b><span><strong>Direct online order</strong><br>Your order is saved instantly with seller Archit Masih.</span></div>
           <div class="point"><b>03</b><span><strong>Local pickup</strong><br>Kalka and Pinjore pickup with UPI or cash payment.</span></div>
         </div>
       </div>
@@ -153,10 +153,10 @@
     <section id="faq" class="wrap">
       <div class="section-head"><div class="eyebrow">Questions</div><h2>Before you order</h2></div>
       <div class="faq">
-        <details><summary>Where can I buy desi eggs in Kalka?</summary><p>Red Rooster takes WhatsApp orders for pure brown desi eggs, with pickup in Kalka and Pinjore.</p></details>
+        <details><summary>Where can I buy desi eggs in Kalka?</summary><p>Order pure brown desi eggs directly on this page, with pickup in Kalka and Pinjore.</p></details>
         <details><summary>What is the price of 30 desi eggs?</summary><p>A tray of 30 eggs costs ₹540, which is ₹18 per egg.</p></details>
         <details><summary>Is home delivery available?</summary><p>Red Rooster is currently pickup-only in Kalka and Pinjore.</p></details>
-        <details><summary>How do I pay?</summary><p>Use the Pay by UPI button above — the exact order amount is filled in for Archit Masih — then send the payment screenshot on WhatsApp. Cash on pickup is also available.</p></details>
+        <details><summary>How do I pay?</summary><p>Place your order above and pay by UPI — the exact order amount is filled in for Archit Masih — then send the payment screenshot on WhatsApp support. You can also place a cash-on-pickup order.</p></details>
       </div>
     </section>
   </main>
@@ -164,17 +164,17 @@
   <footer>
     <div class="wrap footer">
       <div><strong>Red Rooster Desi Eggs</strong><br>Pure brown desi eggs in Kalka & Pinjore.</div>
-      <div>Seller: Archit Masih<br>WhatsApp: +91 84198 82757<br>Open daily: 8 AM–8 PM</div>
+      <div>Seller: Archit Masih<br>WhatsApp support: +91 84198 82757<br>Open daily: 8 AM–8 PM</div>
     </div>
   </footer>
-  <a class="whatsapp" href="https://wa.me/918419882757?text=Hello%20Red%20Rooster%2C%20mujhe%20desi%20eggs%20order%20karne%20hain." target="_blank" rel="noopener">WhatsApp</a>
+  <a class="whatsapp" href="https://wa.me/918419882757?text=Hello%20Red%20Rooster%2C%20I%20need%20help%20with%20my%20order." target="_blank" rel="noopener">WhatsApp Support</a>
 
   <script>
     const quantity = document.getElementById('quantity');
     const total = document.getElementById('total');
     const rate = document.getElementById('rate');
-    const orderLink = document.getElementById('orderLink');
     const upiButton = document.getElementById('upiButton');
+    const cashButton = document.getElementById('cashButton');
     const upiStatus = document.getElementById('upiStatus');
     // All UPI goes through the backend: it prices the order on the server,
     // saves it as pending, and only then returns that order's UPI intent.
@@ -185,35 +185,36 @@
     function updateTotal(){
       const q=cleanQty(); const perEgg=q>=30?18:20; const amount=q*perEgg;
       rate.textContent=`Rate: ₹${perEgg} per egg`; total.textContent=`₹${amount}`;
-      const message=`Hello Red Rooster, mujhe ${q} pure desi eggs order karne hain. Total ₹${amount} (${q} x ₹${perEgg}). Pickup: Kalka/Pinjore.`;
-      orderLink.href=`https://wa.me/918419882757?text=${encodeURIComponent(message)}`;
-      upiButton.textContent=`Pay ₹${amount} by UPI`;
+      upiButton.textContent=`Place Order — Pay ₹${amount} by UPI`;
+      cashButton.textContent=`Place Order — Cash on Pickup (₹${amount})`;
     }
-    async function payByUpi(){
+    async function placeOrder(paymentMethod){
       const name=document.getElementById('custName').value.trim();
       const phone=document.getElementById('custPhone').value.trim();
       const pickup=document.getElementById('pickup').value;
       const eggs=cleanQty();
       if(name.length<2){ upiStatus.textContent='Please enter your name first.'; return; }
       if(!/^[6-9]\d{9}$/.test(phone)){ upiStatus.textContent='Please enter a valid 10-digit mobile number.'; return; }
-      const fingerprint=JSON.stringify({name,phone,pickup,eggs});
+      const fingerprint=JSON.stringify({name,phone,pickup,eggs,paymentMethod});
       if(attempt.fingerprint!==fingerprint){
         attempt={fingerprint,key:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2))};
       }
-      upiButton.disabled=true;
+      upiButton.disabled=true; cashButton.disabled=true;
       upiStatus.textContent='Saving your order securely…';
       try{
         const res=await fetch(BACKEND+'/api/createUpiPickupOrder',{
           method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({customerName:name,phone,pickup,eggs,idempotencyKey:attempt.key})
+          body:JSON.stringify({customerName:name,phone,pickup,eggs,paymentMethod,idempotencyKey:attempt.key})
         });
         const data=await res.json().catch(()=>({}));
         if(!res.ok) throw new Error(data.error||'Order could not be saved. Please try again.');
-        if(!data.payment||!data.payment.upiUrl) throw new Error('UPI is not available right now. Please order on WhatsApp.');
         const code=data.order.code;
-        const savedAmount=data.payment.amountPaise/100;
-        const message=`Hello Red Rooster, mera order ${code} hai. ${eggs} pure desi eggs, ₹${savedAmount}, pickup ${pickup}. UPI screenshot bhej raha/rahi hoon.`;
-        orderLink.href=`https://wa.me/918419882757?text=${encodeURIComponent(message)}`;
+        const savedAmount=(data.order.totalPaise||data.payment?.amountPaise||0)/100;
+        if(paymentMethod==='cod'){
+          upiStatus.textContent=`Order ${code} placed — pay ₹${savedAmount} in cash when you pick up from ${pickup}. Please keep this order code.`;
+          return;
+        }
+        if(!data.payment||!data.payment.upiUrl) throw new Error('UPI is not available right now. Please place a cash-on-pickup order or contact WhatsApp support.');
         upiStatus.innerHTML='';
         const link=document.createElement('a');
         link.href=data.payment.upiUrl;
@@ -222,9 +223,9 @@
         upiStatus.appendChild(link);
         window.location.href=data.payment.upiUrl;
       }catch(err){
-        upiStatus.textContent=err.message||'Something went wrong. Please try again or order on WhatsApp.';
+        upiStatus.textContent=err.message||'Something went wrong. Please try again or contact WhatsApp support.';
       }finally{
-        upiButton.disabled=false;
+        upiButton.disabled=false; cashButton.disabled=false;
       }
     }
     function changeQty(change){ quantity.value=cleanQty()+change; updateTotal(); }
